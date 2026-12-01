@@ -603,3 +603,29 @@ local MenuAPI = {
 
 _G.MezaMenuAPI = MenuAPI
 return MenuAPI
+-- ==========================================
+-- АВТОПОДГРУЗКА extra_features.lua С GITHUB
+-- ==========================================
+local EXTRA_FEATURES_URL = "https://raw.githubusercontent.com/MEzaxcc/MenuMeza2.0.lua/refs/heads/main/extra_features.lua"
+
+task.spawn(function()
+	local okHttp, source = pcall(function()
+		return game:HttpGet(EXTRA_FEATURES_URL)
+	end)
+
+	if not okHttp or type(source) ~= "string" or #source == 0 then
+		warn("[MezaMenu] Не удалось загрузить extra_features.lua:", tostring(source))
+		return
+	end
+
+	local chunk, compileErr = loadstring(source)
+	if not chunk then
+		warn("[MezaMenu] Ошибка компиляции extra_features.lua:", tostring(compileErr))
+		return
+	end
+
+	local okRun, runErr = pcall(chunk, MenuAPI)
+	if not okRun then
+		warn("[MezaMenu] Ошибка выполнения extra_features.lua:", tostring(runErr))
+	end
+end)
