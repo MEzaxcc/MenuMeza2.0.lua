@@ -2,7 +2,6 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
--- Ждём MenuAPI, если main.lua запустился параллельно или чуть позже
 local MenuAPI = ...
 if type(MenuAPI) ~= "table" then
 	local waited = 0
@@ -13,14 +12,14 @@ if type(MenuAPI) ~= "table" then
 end
 
 if not MenuAPI then
-	warn("[extra_features] MenuAPI не найден: убедитесь, что main.lua уже запущен")
+	warn("[extra_features] MenuAPI не найден")
 	return
 end
 
 local localPlayer = Players.LocalPlayer
 
 -- ==========================================
--- ЧАСТЬ 1: COMBAT — AIM ASSIST
+-- COMBAT: AIM ASSIST
 -- ==========================================
 local AimState = {
 	Enabled = false,
@@ -106,7 +105,7 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 local combatTab = MenuAPI:GetTab("combat")
-local targetStatus = combatTab:AddLabel("Aim Target: Head")
+local targetLabel = combatTab:AddLabel("Aim Target: Head")
 
 combatTab:AddCheckboxGrid({
 	{
@@ -131,12 +130,12 @@ combatTab:AddButtonPair(
 	"Target: Head",
 	function()
 		AimState.TargetPart = "Head"
-		targetStatus.Text = "Aim Target: Head"
+		targetLabel.Text = "Aim Target: Head"
 	end,
 	"Target: Body",
 	function()
 		AimState.TargetPart = "Body"
-		targetStatus.Text = "Aim Target: Body"
+		targetLabel.Text = "Aim Target: Body"
 	end
 )
 
@@ -147,3 +146,5 @@ end)
 combatTab:AddValueSlider("Speed", 1, 50, 12, 0, function(val)
 	AimState.Speed = val
 end)
+
+print("[extra_features] Combat Aim Assist загружен")
