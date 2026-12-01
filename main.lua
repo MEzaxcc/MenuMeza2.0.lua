@@ -9,6 +9,15 @@ if oldGui then
 	oldGui:Destroy()
 end
 
+-- ==========================================
+-- 1. НАСТРОЙКИ ТЕМЫ И РЕПОЗИТОРИЯ
+-- ==========================================
+local CONFIG = {
+	Title = "Meza Menu (2.0)",
+	RepoBase = "https://raw.githubusercontent.com/MEzaxcc/MenuMeza2.0.lua/refs/heads/main",
+	ToggleKey = Enum.KeyCode.RightShift,
+}
+
 local THEME = {
 	Window = Color3.fromRGB(20, 18, 25),
 	Header = Color3.fromRGB(24, 21, 30),
@@ -19,9 +28,76 @@ local THEME = {
 	Active = Color3.fromRGB(112, 106, 132),
 	Text = Color3.fromRGB(225, 222, 235),
 	Muted = Color3.fromRGB(130, 125, 148),
-	ToggleKey = Enum.KeyCode.RightShift,
 }
 
+-- Кэш загруженных модулей функций на текущую сессию
+local LoadedFeatures = {}
+local SharedContext = {
+	Theme = THEME,
+	Values = {}, -- сюда сохраняются текущие значения всех контролов (галочки, слайдеры, поля)
+}
+
+-- Подтягивает файл функции с GitHub при обращении к элементу меню
+local function invokeRemoteFeature(relPath, payload)
+	if not relPath or relPath == "" then
+		return
+	end
+
+	local moduleFn = LoadedFeatures[relPath]
+	if moduleFn == nil then
+		local url = CONFIG.RepoBase .. "/" .. string.gsub(relPath, "^/+", "") .. "?t=" .. tostring(os.clock())
+		local okHttp, source = pcall(function()
+			return game:HttpGet(url)
+		end)
+
+		if not okHttp or type(source) ~= "string" or #source == 0 then
+			warn("[MezaMenu] Не удалось скачать функцию с GitHub:", relPath, "|", tostring(source))
+			LoadedFeatures[relPath] = false
+			return
+		end
+
+		if string.sub(source, 1, 1) == "<" or string.find(source, "404: Not Found", 1, true) then
+			warn("[MezaMenu] Файл функции не найден на GitHub (404):", relPath)
+			LoadedFeatures[relPath] = false
+			return
+		end
+
+		local chunk, compileErr = loadstring(source)
+		if not chunk then
+			warn("[MezaMenu] Ошибка синтаксиса в файле функции:", relPath, "|", tostring(compileErr))
+			LoadedFeatures[relPath] = false
+			return
+		end
+
+		local okInit, result = pcall(chunk, SharedContext)
+		if not okInit then
+			warn("[MezaMenu] Ошибка инициализации функции:", relPath, "|", tostring(result))
+			LoadedFeatures[relPath] = false
+			return
+		end
+
+		if type(result) == "function" then
+			moduleFn = result
+		elseif type(result) == "table" and type(result.Run) == "function" then
+			moduleFn = result.Run
+		else
+			moduleFn = function() end
+		end
+
+		LoadedFeatures[relPath] = moduleFn
+	end
+
+	if type(moduleFn) == "function" then
+		local okExec, execErr = pcall(moduleFn, payload, SharedContext)
+		if not okExec then
+			warn("[MezaMenu] Ошибка выполнения функции:", relPath, "|", tostring(execErr))
+		end
+	end
+end
+
+-- ==========================================
+-- 2. ПОСТРОЕНИЕ ОКНА И ЭЛЕМЕНТОВ МЕНЮ
+-- ==========================================
 local function stroke(inst, col)
 	local s = Instance.new("UIStroke")
 	s.Color = col or THEME.Border
@@ -65,7 +141,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -44, 1, 0)
 titleLabel.Position = UDim2.fromOffset(12, 0)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Meza Menu (2.0)"
+titleLabel.Text = CONFIG.Title
 titleLabel.TextColor3 = THEME.Text
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -82,6 +158,10 @@ closeBtn.TextColor3 = THEME.Muted
 closeBtn.Font = Enum.Font.Code
 closeBtn.TextSize = 14
 closeBtn.Parent = topBar
+
+closeBtn.MouseButton1Click:Connect(function()
+	mainFrame.Visible = false
+end)
 
 local dragging, dragStart, startPos = false, nil, nil
 topBar.InputBegan:Connect(function(input)
@@ -172,6 +252,24 @@ local function registerAccent(inst, prop)
 	table.insert(accentTargets, { inst = inst, prop = prop or "BackgroundColor3" })
 end
 
+local function setAccentColor(color3)
+	if typeof(color3) ~= "Color3" then return end
+	THEME.Active = color3
+	panel.ScrollBarImageColor3 = color3
+	for _, entry in ipairs(accentTargets) do
+		if entry.inst and entry.inst.Parent then
+			entry.inst[entry.prop] = color3
+		end
+	end
+end
+
+SharedContext.SetAccentColor = setAccentColor
+SharedContext.SetToggleKey = function(keyCode)
+	if typeof(keyCode) == "EnumItem" and keyCode.EnumType == Enum.KeyCode then
+		CONFIG.ToggleKey = keyCode
+	end
+end
+
 local function addTab(name)
 	local key = string.lower(tostring(name))
 	if tabsByName[key] then
@@ -252,6 +350,7 @@ local function addTab(name)
 		return lbl
 	end
 
+	-- Чекбокс-сетка: при клике тянет и запускает githubPath из репозитория
 	function api:AddCheckboxGrid(rowsData)
 		local grid = Instance.new("Frame")
 		grid.Size = UDim2.new(1, 0, 0, #rowsData * 26)
@@ -275,6 +374,8 @@ local function addTab(name)
 					rowBtn.Parent = grid
 
 					local state = item.default == true
+					local stateKey = item.id or item.label
+					SharedContext.Values[stateKey] = state
 
 					local box = Instance.new("TextLabel")
 					box.Size = UDim2.fromOffset(18, 18)
@@ -303,11 +404,17 @@ local function addTab(name)
 
 					rowBtn.MouseButton1Click:Connect(function()
 						state = not state
+						SharedContext.Values[stateKey] = state
 						box.BackgroundColor3 = state and THEME.Active or THEME.Input
 						box.Text = state and "✓" or ""
 						lbl.TextColor3 = state and THEME.Text or THEME.Muted
-						if item.callback then
-							item.callback(state)
+
+						if item.githubPath then
+							invokeRemoteFeature(item.githubPath, {
+								enabled = state,
+								id = stateKey,
+								label = item.label,
+							})
 						end
 					end)
 				end
@@ -315,7 +422,8 @@ local function addTab(name)
 		end
 	end
 
-	function api:AddNumberStepInput(labelText, defaultVal, minVal, maxVal, stepVal, onChanged)
+	-- Поле ввода числа с "-" и "+": при изменении тянет githubPath с GitHub
+	function api:AddNumberStepInput(labelText, defaultVal, minVal, maxVal, stepVal, githubPath, id)
 		local wrap = Instance.new("Frame")
 		wrap.Size = UDim2.new(1, 0, 0, 56)
 		wrap.BackgroundTransparency = 1
@@ -334,6 +442,8 @@ local function addTab(name)
 
 		local cur = defaultVal or 0
 		local step = stepVal or 1
+		local stateKey = id or labelText
+		SharedContext.Values[stateKey] = cur
 
 		local box = Instance.new("TextBox")
 		box.Size = UDim2.new(1, -66, 0, 30)
@@ -383,9 +493,13 @@ local function addTab(name)
 			if minVal then num = math.max(minVal, num) end
 			if maxVal then num = math.min(maxVal, num) end
 			cur = num
+			SharedContext.Values[stateKey] = cur
 			box.Text = tostring(cur)
-			if onChanged then
-				onChanged(cur)
+			if githubPath then
+				invokeRemoteFeature(githubPath, {
+					value = cur,
+					id = stateKey,
+				})
 			end
 		end
 
@@ -405,7 +519,8 @@ local function addTab(name)
 		}
 	end
 
-	function api:AddButtonPair(leftText, leftCb, rightText, rightCb)
+	-- Две кнопки рядом: каждая при клике тянет свой файл с GitHub
+	function api:AddButtonPair(leftText, leftGithubPath, rightText, rightGithubPath, payloadData)
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 32)
 		row.BackgroundTransparency = 1
@@ -437,16 +552,27 @@ local function addTab(name)
 		stroke(b2)
 		corner(b2, 3)
 
-		b1.MouseButton1Click:Connect(function() if leftCb then leftCb() end end)
-		b2.MouseButton1Click:Connect(function() if rightCb then rightCb() end end)
+		b1.MouseButton1Click:Connect(function()
+			if leftGithubPath then
+				invokeRemoteFeature(leftGithubPath, payloadData or { action = leftText })
+			end
+		end)
+		b2.MouseButton1Click:Connect(function()
+			if rightGithubPath then
+				invokeRemoteFeature(rightGithubPath, payloadData or { action = rightText })
+			end
+		end)
 	end
 
-	function api:AddValueSlider(labelPrefix, minVal, maxVal, defaultVal, decimals, onChanged)
+	-- Ползунок со значением: тянет githubPath при изменении значения
+	function api:AddValueSlider(labelPrefix, minVal, maxVal, defaultVal, decimals, githubPath, id)
 		local minN = minVal or 0
 		local maxN = maxVal or 100
 		local cur = math.clamp(defaultVal or minN, minN, maxN)
 		local dec = decimals or 0
 		local mult = 10 ^ dec
+		local stateKey = id or labelPrefix
+		SharedContext.Values[stateKey] = cur
 
 		local function fmt(v)
 			local numStr = (dec <= 0)
@@ -487,10 +613,14 @@ local function addTab(name)
 			local rel = math.clamp((xPos - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
 			local raw = minN + (maxN - minN) * rel
 			cur = math.floor(raw * mult + 0.5) / mult
+			SharedContext.Values[stateKey] = cur
 			fill.Size = UDim2.fromScale((cur - minN) / math.max(maxN - minN, 1), 1)
 			valLabel.Text = fmt(cur)
-			if onChanged then
-				onChanged(cur)
+			if githubPath then
+				invokeRemoteFeature(githubPath, {
+					value = cur,
+					id = stateKey,
+				})
 			end
 		end
 
@@ -506,7 +636,8 @@ local function addTab(name)
 		}
 	end
 
-	function api:AddWideButton(text, callback)
+	-- Широкая кнопка: при клике тянет githubPath с GitHub
+	function api:AddWideButton(text, githubPath, payloadData)
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.new(1, 0, 0, 32)
 		btn.BackgroundColor3 = THEME.Button
@@ -520,7 +651,9 @@ local function addTab(name)
 		corner(btn, 3)
 
 		btn.MouseButton1Click:Connect(function()
-			if callback then callback() end
+			if githubPath then
+				invokeRemoteFeature(githubPath, payloadData or { action = text })
+			end
 		end)
 	end
 
@@ -528,93 +661,90 @@ local function addTab(name)
 	return api
 end
 
-for _, tabName in ipairs({ "esp", "combat", "misc", "moment", "binds", "settings" }) do
-	addTab(tabName)
-end
+-- ==========================================
+-- 3. ВКЛАДКИ МЕНЮ (ПУСТЫЕ ЗАГЛУШКИ ПОД GITHUB)
+-- ==========================================
+local espTab = addTab("esp")
+local combatTab = addTab("combat")
+local miscTab = addTab("misc")
+local momentTab = addTab("moment")
+local bindsTab = addTab("binds")
+local settingsTab = addTab("settings")
 
-local function setVisible(state)
-	mainFrame.Visible = state == true
-end
+-- ESP
+espTab:AddCheckboxGrid({
+	{
+		{ label = "Highlight", default = false, githubPath = "functions/esp/highlight.lua", id = "esp_highlight" },
+		{ label = "Names", default = false, githubPath = "functions/esp/names.lua", id = "esp_names" },
+	},
+})
+espTab:AddValueSlider("Fill Alpha", 0, 100, 65, 0, "functions/esp/fill_alpha.lua", "esp_fill_alpha")
 
-local function toggleVisible()
-	setVisible(not mainFrame.Visible)
-end
+-- COMBAT
+combatTab:AddCheckboxGrid({
+	{
+		{ label = "Aim Assist", default = false, githubPath = "functions/combat/aim_assist.lua", id = "aim_enabled" },
+		{ label = "Wall Check", default = true, githubPath = "functions/combat/aim_assist.lua", id = "aim_wall_check" },
+	},
+})
+combatTab:AddButtonPair(
+	"Target: Head",
+	"functions/combat/aim_assist.lua",
+	"Target: Body",
+	"functions/combat/aim_assist.lua",
+	{ target = "Head" }
+)
+combatTab:AddValueSlider("FOV", 1, 360, 120, 0, "functions/combat/aim_assist.lua", "aim_fov")
+combatTab:AddValueSlider("Speed", 1, 50, 12, 0, "functions/combat/aim_assist.lua", "aim_speed")
 
-local function setAccentColor(color3)
-	if typeof(color3) ~= "Color3" then return end
-	THEME.Active = color3
-	panel.ScrollBarImageColor3 = color3
-	for _, entry in ipairs(accentTargets) do
-		if entry.inst and entry.inst.Parent then
-			entry.inst[entry.prop] = color3
-		end
-	end
-end
+-- MISC
+miscTab:AddNumberStepInput("Value (- / +)", 50, -10000, 10000, 5, "functions/misc/step_value.lua", "misc_step_value")
+miscTab:AddButtonPair(
+	"TP Up",
+	"functions/misc/tp_up.lua",
+	"Reset",
+	"functions/misc/reset.lua"
+)
 
-closeBtn.MouseButton1Click:Connect(function()
-	setVisible(false)
-end)
+-- MOMENT
+momentTab:AddCheckboxGrid({
+	{
+		{ label = "Speed Hack", default = false, githubPath = "functions/moment/speed.lua", id = "speed_enabled" },
+		{ label = "Infinite Jump", default = false, githubPath = "functions/moment/inf_jump.lua", id = "inf_jump_enabled" },
+	},
+})
+momentTab:AddValueSlider("WalkSpeed", 16, 120, 16, 0, "functions/moment/speed.lua", "walk_speed")
+momentTab:AddWideButton("Apply Speed", "functions/moment/speed.lua", { apply = true })
+
+-- BINDS
+bindsTab:AddButtonPair(
+	"Bind: RightShift",
+	"functions/binds/toggle_key.lua",
+	"Bind: Insert",
+	"functions/binds/toggle_key.lua",
+	{ key = Enum.KeyCode.Insert }
+)
+bindsTab:AddButtonPair(
+	"Bind: F4",
+	"functions/binds/toggle_key.lua",
+	"Bind: RightAlt",
+	"functions/binds/toggle_key.lua",
+	{ key = Enum.KeyCode.RightAlt }
+)
+
+-- SETTINGS
+settingsTab:AddButtonPair(
+	"Accent: Slate",
+	"functions/settings/accent.lua",
+	"Accent: Rose",
+	"functions/settings/accent.lua",
+	{ color = Color3.fromRGB(210, 60, 115) }
+)
+settingsTab:AddWideButton("Hide Menu", "functions/settings/hide_menu.lua")
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then return end
-	if input.KeyCode == THEME.ToggleKey then
-		toggleVisible()
+	if input.KeyCode == CONFIG.ToggleKey then
+		mainFrame.Visible = not mainFrame.Visible
 	end
 end)
-
-local MenuAPI = {
-	Theme = THEME,
-	ScreenGui = screenGui,
-	MainFrame = mainFrame,
-	Tabs = tabsByName,
-	AddTab = function(_, name)
-		return addTab(name)
-	end,
-	GetTab = function(_, name)
-		return tabsByName[string.lower(tostring(name))] or addTab(name)
-	end,
-	SetVisible = function(_, state)
-		setVisible(state)
-	end,
-	ToggleVisible = function()
-		toggleVisible()
-	end,
-	SetToggleKey = function(_, keyCode)
-		if typeof(keyCode) == "EnumItem" and keyCode.EnumType == Enum.KeyCode then
-			THEME.ToggleKey = keyCode
-		end
-	end,
-	SetAccentColor = function(_, color3)
-		setAccentColor(color3)
-	end,
-}
-
-_G.MezaMenuAPI = MenuAPI
-
--- Автозагрузка extra_features.lua из репозитория
-local EXTRA_URL = "https://raw.githubusercontent.com/MEzaxcc/MenuMeza2.0.lua/refs/heads/main/extra_features.lua"
-
-task.spawn(function()
-	local okHttp, source = pcall(function()
-		return game:HttpGet(EXTRA_URL .. "?t=" .. tostring(os.clock()))
-	end)
-	if not okHttp or type(source) ~= "string" or #source == 0 then
-		warn("[MezaMenu] Не удалось загрузить extra_features.lua:", tostring(source))
-		return
-	end
-	if string.sub(source, 1, 1) == "<" or string.find(source, "404: Not Found", 1, true) then
-		warn("[MezaMenu] extra_features.lua не найден по ссылке (404)")
-		return
-	end
-	local chunk, compileErr = loadstring(source)
-	if not chunk then
-		warn("[MezaMenu] Ошибка синтаксиса в extra_features.lua:", tostring(compileErr))
-		return
-	end
-	local okRun, runErr = pcall(chunk, MenuAPI)
-	if not okRun then
-		warn("[MezaMenu] Ошибка при запуске extra_features.lua:", tostring(runErr))
-	end
-end)
-
-return MenuAPI
