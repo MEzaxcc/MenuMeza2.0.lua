@@ -9,9 +9,6 @@ if oldGui then
 	oldGui:Destroy()
 end
 
--- ==========================================
--- НАСТРОЙКИ ОФОРМЛЕНИЯ МЕНЮ
--- ==========================================
 local THEME = {
 	Window = Color3.fromRGB(20, 18, 25),
 	Header = Color3.fromRGB(24, 21, 30),
@@ -41,9 +38,6 @@ local function corner(inst, px)
 	return c
 end
 
--- ==========================================
--- ОКНО, ВКЛАДКИ И КОНТЕЙНЕРЫ
--- ==========================================
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "MezaMenu2Gui"
 screenGui.ResetOnSpawn = false
@@ -169,9 +163,6 @@ panelList.Padding = UDim.new(0, 10)
 panelList.SortOrder = Enum.SortOrder.LayoutOrder
 panelList.Parent = panel
 
--- ==========================================
--- КОНСТРУКТОР ВКЛАДОК И ЭЛЕМЕНТОВ
--- ==========================================
 local pages = {}
 local tabsByName = {}
 local activeTabBtn, activeTabUnderline, activePage
@@ -182,7 +173,7 @@ local function registerAccent(inst, prop)
 end
 
 local function addTab(name)
-	local key = tostring(name)
+	local key = string.lower(tostring(name))
 	if tabsByName[key] then
 		return tabsByName[key]
 	end
@@ -537,12 +528,10 @@ local function addTab(name)
 	return api
 end
 
--- Базовые 6 вкладок (пустые, готовы к наполнению функциями)
 for _, tabName in ipairs({ "esp", "combat", "misc", "moment", "binds", "settings" }) do
 	addTab(tabName)
 end
 
--- Базовое поведение самого окна (закрытие крестиком и горячая клавиша)
 local function setVisible(state)
 	mainFrame.Visible = state == true
 end
@@ -573,7 +562,6 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	end
 end)
 
--- Публичный API меню для подключения функций извне
 local MenuAPI = {
 	Theme = THEME,
 	ScreenGui = screenGui,
@@ -583,7 +571,7 @@ local MenuAPI = {
 		return addTab(name)
 	end,
 	GetTab = function(_, name)
-		return tabsByName[tostring(name)] or addTab(name)
+		return tabsByName[string.lower(tostring(name))] or addTab(name)
 	end,
 	SetVisible = function(_, state)
 		setVisible(state)
@@ -602,30 +590,31 @@ local MenuAPI = {
 }
 
 _G.MezaMenuAPI = MenuAPI
-return MenuAPI
--- ==========================================
--- АВТОПОДГРУЗКА extra_features.lua С GITHUB
--- ==========================================
-local EXTRA_FEATURES_URL = "https://raw.githubusercontent.com/MEzaxcc/MenuMeza2.0.lua/refs/heads/main/extra_features.lua"
+
+-- Автозагрузка extra_features.lua из репозитория
+local EXTRA_URL = "https://raw.githubusercontent.com/MEzaxcc/MenuMeza2.0.lua/refs/heads/main/extra_features.lua"
 
 task.spawn(function()
 	local okHttp, source = pcall(function()
-		return game:HttpGet(EXTRA_FEATURES_URL)
+		return game:HttpGet(EXTRA_URL .. "?t=" .. tostring(os.clock()))
 	end)
-
 	if not okHttp or type(source) ~= "string" or #source == 0 then
 		warn("[MezaMenu] Не удалось загрузить extra_features.lua:", tostring(source))
 		return
 	end
-
-	local chunk, compileErr = loadstring(source)
-	if not chunk then
-		warn("[MezaMenu] Ошибка компиляции extra_features.lua:", tostring(compileErr))
+	if string.sub(source, 1, 1) == "<" or string.find(source, "404: Not Found", 1, true) then
+		warn("[MezaMenu] extra_features.lua не найден по ссылке (404)")
 		return
 	end
-
+	local chunk, compileErr = loadstring(source)
+	if not chunk then
+		warn("[MezaMenu] Ошибка синтаксиса в extra_features.lua:", tostring(compileErr))
+		return
+	end
 	local okRun, runErr = pcall(chunk, MenuAPI)
 	if not okRun then
-		warn("[MezaMenu] Ошибка выполнения extra_features.lua:", tostring(runErr))
+		warn("[MezaMenu] Ошибка при запуске extra_features.lua:", tostring(runErr))
 	end
 end)
+
+return MenuAPI
