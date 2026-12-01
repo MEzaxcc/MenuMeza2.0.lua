@@ -30,14 +30,12 @@ local THEME = {
 	Muted = Color3.fromRGB(130, 125, 148),
 }
 
--- Кэш загруженных модулей функций на текущую сессию
 local LoadedFeatures = {}
 local SharedContext = {
 	Theme = THEME,
-	Values = {}, -- сюда сохраняются текущие значения всех контролов (галочки, слайдеры, поля)
+	Values = {},
 }
 
--- Подтягивает файл функции с GitHub при обращении к элементу меню
 local function invokeRemoteFeature(relPath, payload)
 	if not relPath or relPath == "" then
 		return
@@ -350,7 +348,6 @@ local function addTab(name)
 		return lbl
 	end
 
-	-- Чекбокс-сетка: при клике тянет и запускает githubPath из репозитория
 	function api:AddCheckboxGrid(rowsData)
 		local grid = Instance.new("Frame")
 		grid.Size = UDim2.new(1, 0, 0, #rowsData * 26)
@@ -422,7 +419,6 @@ local function addTab(name)
 		end
 	end
 
-	-- Поле ввода числа с "-" и "+": при изменении тянет githubPath с GitHub
 	function api:AddNumberStepInput(labelText, defaultVal, minVal, maxVal, stepVal, githubPath, id)
 		local wrap = Instance.new("Frame")
 		wrap.Size = UDim2.new(1, 0, 0, 56)
@@ -519,7 +515,6 @@ local function addTab(name)
 		}
 	end
 
-	-- Две кнопки рядом: каждая при клике тянет свой файл с GitHub
 	function api:AddButtonPair(leftText, leftGithubPath, rightText, rightGithubPath, payloadData)
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 32)
@@ -564,7 +559,6 @@ local function addTab(name)
 		end)
 	end
 
-	-- Ползунок со значением: тянет githubPath при изменении значения
 	function api:AddValueSlider(labelPrefix, minVal, maxVal, defaultVal, decimals, githubPath, id)
 		local minN = minVal or 0
 		local maxN = maxVal or 100
@@ -636,7 +630,6 @@ local function addTab(name)
 		}
 	end
 
-	-- Широкая кнопка: при клике тянет githubPath с GitHub
 	function api:AddWideButton(text, githubPath, payloadData)
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.new(1, 0, 0, 32)
@@ -671,6 +664,8 @@ local momentTab = addTab("moment")
 local bindsTab = addTab("binds")
 local settingsTab = addTab("settings")
 
+SharedContext.CombatTab = combatTab
+
 -- ESP
 espTab:AddCheckboxGrid({
 	{
@@ -691,8 +686,7 @@ combatTab:AddButtonPair(
 	"Target: Head",
 	"functions/combat/aim_assist.lua",
 	"Target: Body",
-	"functions/combat/aim_assist.lua",
-	{ target = "Head" }
+	"functions/combat/aim_assist.lua"
 )
 combatTab:AddValueSlider("FOV", 1, 360, 120, 0, "functions/combat/aim_assist.lua", "aim_fov")
 combatTab:AddValueSlider("Speed", 1, 50, 12, 0, "functions/combat/aim_assist.lua", "aim_speed")
