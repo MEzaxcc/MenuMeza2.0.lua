@@ -804,3 +804,57 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		mainFrame.Visible = not mainFrame.Visible
 	end
 end)
+-- ==========================================
+-- 4. API ДЛЯ ВНЕШНИХ ФУНКЦИЙ (extra_features.lua)
+-- ==========================================
+local TabsByName = {
+	esp = espTab,
+	combat = combatTab,
+	misc = miscTab,
+	moment = momentTab,
+	binds = bindsTab,
+	settings = settingsTab,
+}
+
+local MenuAPI = {
+	State = State,
+	Theme = THEME,
+	ScreenGui = screenGui,
+	MainFrame = mainFrame,
+	Tabs = TabsByName,
+	GetTab = function(_, tabName)
+		local key = string.lower(tostring(tabName or ""))
+		if TabsByName[key] then
+			return TabsByName[key]
+		end
+		local created = addTab(key)
+		TabsByName[key] = created
+		return created
+	end,
+	Helpers = {
+		GetHumanoid = getHumanoid,
+		GetRoot = getRoot,
+		SyncEsp = syncEsp,
+		ApplyMovement = applyMovement,
+	},
+}
+
+_G.MezaMenuAPI = MenuAPI
+
+-- Автозагрузка дополнительного файла с функциями из репозитория
+local EXTRA_URL = "https://raw.githubusercontent.com/MEzaxcc/MenuMeza2.0.lua/refs/heads/main/extra_features.lua"
+local okHttp, extraSource = pcall(function()
+	return game:HttpGet(EXTRA_URL)
+end)
+
+if okHttp and type(extraSource) == "string" and #extraSource > 0 then
+	local fn, compileErr = loadstring(extraSource)
+	if fn then
+		local okRun, runErr = pcall(fn, MenuAPI)
+		if not okRun then
+			warn("[MezaMenu] Ошибка выполнения extra_features.lua:", runErr)
+		end
+	else
+		warn("[MezaMenu] Ошибка компиляции extra_features.lua:", compileErr)
+	end
+end
