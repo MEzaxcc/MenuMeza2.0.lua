@@ -1,18 +1,16 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local camera = workspace.CurrentCamera
 local playerGui = player:WaitForChild("PlayerGui")
 
-local oldGui = playerGui:FindFirstChild("LocalTabsMenuGui")
+local oldGui = playerGui:FindFirstChild("MezaMenu2Gui")
 if oldGui then
 	oldGui:Destroy()
 end
 
 -- ==========================================
--- 1. ТЕМА И СОСТОЯНИЕ
+-- НАСТРОЙКИ ОФОРМЛЕНИЯ МЕНЮ
 -- ==========================================
 local THEME = {
 	Window = Color3.fromRGB(20, 18, 25),
@@ -27,151 +25,6 @@ local THEME = {
 	ToggleKey = Enum.KeyCode.RightShift,
 }
 
-local State = {
-	EspHighlight = false,
-	EspNames = false,
-	EspFillAlpha = 0.65,
-	AimFov = 140,
-	CustomNumber = 50,
-	SpeedHack = false,
-	WalkSpeed = 16,
-	JumpHack = false,
-	JumpPower = 50,
-	InfiniteJump = false,
-}
-
-local function getHumanoid()
-	local char = player.Character
-	return char and char:FindFirstChildOfClass("Humanoid")
-end
-
-local function getRoot()
-	local char = player.Character
-	return char and char:FindFirstChild("HumanoidRootPart")
-end
-
-local function applyMovement()
-	local hum = getHumanoid()
-	if not hum then return end
-	hum.WalkSpeed = State.SpeedHack and State.WalkSpeed or 16
-	hum.UseJumpPower = true
-	hum.JumpPower = State.JumpHack and State.JumpPower or 50
-end
-
-local function clearVisualsForPlayer(plr)
-	if plr.Character then
-		local hl = plr.Character:FindFirstChild("MezaEspHighlight")
-		if hl then hl:Destroy() end
-		local head = plr.Character:FindFirstChild("Head")
-		if head then
-			local tag = head:FindFirstChild("MezaEspNameTag")
-			if tag then tag:Destroy() end
-		end
-	end
-end
-
-local function syncEsp()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		clearVisualsForPlayer(plr)
-		if plr ~= player and plr.Character then
-			if State.EspHighlight then
-				local hl = Instance.new("Highlight")
-				hl.Name = "MezaEspHighlight"
-				hl.FillColor = THEME.Active
-				hl.OutlineColor = THEME.Text
-				hl.FillTransparency = State.EspFillAlpha
-				hl.OutlineTransparency = 0.2
-				hl.Parent = plr.Character
-			end
-			if State.EspNames then
-				local head = plr.Character:FindFirstChild("Head")
-				if head then
-					local bg = Instance.new("BillboardGui")
-					bg.Name = "MezaEspNameTag"
-					bg.Size = UDim2.fromOffset(140, 22)
-					bg.StudsOffset = Vector3.new(0, 2.4, 0)
-					bg.AlwaysOnTop = true
-					bg.Parent = head
-
-					local lbl = Instance.new("TextLabel")
-					lbl.Size = UDim2.fromScale(1, 1)
-					lbl.BackgroundTransparency = 1
-					lbl.Text = plr.DisplayName
-					lbl.TextColor3 = THEME.Text
-					lbl.TextStrokeTransparency = 0.4
-					lbl.Font = Enum.Font.Code
-					lbl.TextSize = 12
-					lbl.Parent = bg
-				end
-			end
-		end
-	end
-end
-
-local function snapCameraToNearestInFov()
-	camera = workspace.CurrentCamera
-	if not camera then return end
-	local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
-	local bestPos = nil
-	local bestDist = State.AimFov
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player and plr.Character then
-			local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			if hrp and hum and hum.Health > 0 then
-				local screenPt, onScreen = camera:WorldToViewportPoint(hrp.Position)
-				if onScreen and screenPt.Z > 0 then
-					local d = (Vector2.new(screenPt.X, screenPt.Y) - center).Magnitude
-					if d <= bestDist then
-						bestDist = d
-						bestPos = hrp.Position
-					end
-				end
-			end
-		end
-	end
-
-	if bestPos then
-		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, bestPos)
-	end
-end
-
-player.CharacterAdded:Connect(function()
-	task.wait(0.1)
-	applyMovement()
-end)
-
-Players.PlayerAdded:Connect(function(plr)
-	plr.CharacterAdded:Connect(function()
-		if State.EspHighlight or State.EspNames then
-			task.wait(0.2)
-			syncEsp()
-		end
-	end)
-end)
-
-UserInputService.JumpRequest:Connect(function()
-	if State.InfiniteJump then
-		local hum = getHumanoid()
-		if hum then
-			hum:ChangeState(Enum.HumanoidStateType.Jumping)
-		end
-	end
-end)
-
-RunService.Heartbeat:Connect(function()
-	if State.SpeedHack then
-		local hum = getHumanoid()
-		if hum and hum.WalkSpeed ~= State.WalkSpeed then
-			hum.WalkSpeed = State.WalkSpeed
-		end
-	end
-end)
-
--- ==========================================
--- 2. ПОСТРОЕНИЕ ОКНА И ЭЛЕМЕНТОВ
--- ==========================================
 local function stroke(inst, col)
 	local s = Instance.new("UIStroke")
 	s.Color = col or THEME.Border
@@ -188,8 +41,11 @@ local function corner(inst, px)
 	return c
 end
 
+-- ==========================================
+-- ОКНО, ВКЛАДКИ И КОНТЕЙНЕРЫ
+-- ==========================================
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "LocalTabsMenuGui"
+screenGui.Name = "MezaMenu2Gui"
 screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
@@ -215,7 +71,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -44, 1, 0)
 titleLabel.Position = UDim2.fromOffset(12, 0)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Meza Menu (Local) (2.0)"
+titleLabel.Text = "Meza Menu (2.0)"
 titleLabel.TextColor3 = THEME.Text
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -232,10 +88,6 @@ closeBtn.TextColor3 = THEME.Muted
 closeBtn.Font = Enum.Font.Code
 closeBtn.TextSize = 14
 closeBtn.Parent = topBar
-
-closeBtn.MouseButton1Click:Connect(function()
-	mainFrame.Visible = false
-end)
 
 local dragging, dragStart, startPos = false, nil, nil
 topBar.InputBegan:Connect(function(input)
@@ -268,7 +120,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- Вкладки с горизонтальной прокруткой на случай узкого экрана
 local tabBar = Instance.new("ScrollingFrame")
 tabBar.Size = UDim2.new(1, -24, 0, 32)
 tabBar.Position = UDim2.fromOffset(12, 42)
@@ -318,20 +169,29 @@ panelList.Padding = UDim.new(0, 10)
 panelList.SortOrder = Enum.SortOrder.LayoutOrder
 panelList.Parent = panel
 
+-- ==========================================
+-- КОНСТРУКТОР ВКЛАДОК И ЭЛЕМЕНТОВ
+-- ==========================================
 local pages = {}
+local tabsByName = {}
 local activeTabBtn, activeTabUnderline, activePage
-local orderCounter = 0
-local function nextOrder()
-	orderCounter += 1
-	return orderCounter
+local accentTargets = {}
+
+local function registerAccent(inst, prop)
+	table.insert(accentTargets, { inst = inst, prop = prop or "BackgroundColor3" })
 end
 
 local function addTab(name)
+	local key = tostring(name)
+	if tabsByName[key] then
+		return tabsByName[key]
+	end
+
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.fromOffset(0, 28)
 	btn.AutomaticSize = Enum.AutomaticSize.X
 	btn.BackgroundTransparency = 1
-	btn.Text = name
+	btn.Text = key
 	btn.TextColor3 = THEME.Muted
 	btn.Font = Enum.Font.Code
 	btn.TextSize = 13
@@ -344,6 +204,7 @@ local function addTab(name)
 	underline.BorderSizePixel = 0
 	underline.Visible = false
 	underline.Parent = btn
+	registerAccent(underline, "BackgroundColor3")
 
 	local page = Instance.new("Frame")
 	page.Size = UDim2.new(1, 0, 0, 0)
@@ -358,6 +219,11 @@ local function addTab(name)
 	layout.Parent = page
 
 	table.insert(pages, page)
+	local order = 0
+	local function nextOrder()
+		order += 1
+		return order
+	end
 
 	local function selectThis()
 		if activeTabBtn then activeTabBtn.TextColor3 = THEME.Muted end
@@ -614,6 +480,7 @@ local function addTab(name)
 		fill.BorderSizePixel = 0
 		fill.Parent = track
 		corner(fill, 3)
+		registerAccent(fill, "BackgroundColor3")
 
 		local valLabel = Instance.new("TextLabel")
 		valLabel.Size = UDim2.fromScale(1, 1)
@@ -666,195 +533,73 @@ local function addTab(name)
 		end)
 	end
 
+	tabsByName[key] = api
 	return api
 end
 
--- ==========================================
--- 3. ВКЛАДКИ: esp, combat, misc, moment, binds, settings
--- ==========================================
-local espTab = addTab("esp")
-local combatTab = addTab("combat")
-local miscTab = addTab("misc")
-local momentTab = addTab("moment")
-local bindsTab = addTab("binds")
-local settingsTab = addTab("settings")
+-- Базовые 6 вкладок (пустые, готовы к наполнению функциями)
+for _, tabName in ipairs({ "esp", "combat", "misc", "moment", "binds", "settings" }) do
+	addTab(tabName)
+end
 
--- ESP
-espTab:AddCheckboxGrid({
-	{
-		{ label = "Player Highlight", default = false, callback = function(v)
-			State.EspHighlight = v
-			syncEsp()
-		end },
-		{ label = "Player Names", default = false, callback = function(v)
-			State.EspNames = v
-			syncEsp()
-		end },
-	},
-})
-espTab:AddValueSlider("Fill Alpha", 0, 100, 65, 0, function(v)
-	State.EspFillAlpha = v / 100
-	syncEsp()
-end)
+-- Базовое поведение самого окна (закрытие крестиком и горячая клавиша)
+local function setVisible(state)
+	mainFrame.Visible = state == true
+end
 
--- COMBAT
-combatTab:AddValueSlider("FOV Radius", 30, 400, 140, 0, function(v)
-	State.AimFov = v
-end)
-combatTab:AddWideButton("Look At Nearest In FOV", function()
-	snapCameraToNearestInFov()
-end)
+local function toggleVisible()
+	setVisible(not mainFrame.Visible)
+end
 
--- MISC
-local miscNum = miscTab:AddNumberStepInput("Step Value (- / + или ввод)", 50, -10000, 10000, 5, function(v)
-	State.CustomNumber = v
-end)
-miscTab:AddButtonPair(
-	"TP Up +35",
-	function()
-		local root = getRoot()
-		if root then
-			root.CFrame = root.CFrame + Vector3.new(0, 35, 0)
+local function setAccentColor(color3)
+	if typeof(color3) ~= "Color3" then return end
+	THEME.Active = color3
+	panel.ScrollBarImageColor3 = color3
+	for _, entry in ipairs(accentTargets) do
+		if entry.inst and entry.inst.Parent then
+			entry.inst[entry.prop] = color3
 		end
-	end,
-	"Print Value",
-	function()
-		print("[MISC] Value:", miscNum.GetValue())
 	end
-)
+end
 
--- MOMENT (движение / скорость / прыжок)
-momentTab:AddCheckboxGrid({
-	{
-		{ label = "Speed Hack", default = false, callback = function(v)
-			State.SpeedHack = v
-			applyMovement()
-		end },
-		{ label = "Jump Hack", default = false, callback = function(v)
-			State.JumpHack = v
-			applyMovement()
-		end },
-	},
-	{
-		{ label = "Infinite Jump", default = false, callback = function(v)
-			State.InfiniteJump = v
-		end },
-		nil,
-	},
-})
-local speedSlider = momentTab:AddValueSlider("WalkSpeed", 16, 120, 16, 0, function(v)
-	State.WalkSpeed = v
-	if State.SpeedHack then applyMovement() end
-end)
-local jumpSlider = momentTab:AddValueSlider("JumpPower", 50, 180, 50, 0, function(v)
-	State.JumpPower = v
-	if State.JumpHack then applyMovement() end
-end)
-momentTab:AddWideButton("Apply Speed & Jump", function()
-	State.WalkSpeed = speedSlider.GetValue()
-	State.JumpPower = jumpSlider.GetValue()
-	applyMovement()
-end)
-
--- BINDS
-local bindStatus = bindsTab:AddLabel("Menu Toggle Key: RightShift")
-bindsTab:AddButtonPair(
-	"Key: RightShift",
-	function()
-		THEME.ToggleKey = Enum.KeyCode.RightShift
-		bindStatus.Text = "Menu Toggle Key: RightShift"
-	end,
-	"Key: Insert",
-	function()
-		THEME.ToggleKey = Enum.KeyCode.Insert
-		bindStatus.Text = "Menu Toggle Key: Insert"
-	end
-)
-bindsTab:AddButtonPair(
-	"Key: F4",
-	function()
-		THEME.ToggleKey = Enum.KeyCode.F4
-		bindStatus.Text = "Menu Toggle Key: F4"
-	end,
-	"Key: RightAlt",
-	function()
-		THEME.ToggleKey = Enum.KeyCode.RightAlt
-		bindStatus.Text = "Menu Toggle Key: RightAlt"
-	end
-)
-
--- SETTINGS
-settingsTab:AddButtonPair(
-	"Accent: Slate",
-	function()
-		THEME.Active = Color3.fromRGB(112, 106, 132)
-	end,
-	"Accent: Rose",
-	function()
-		THEME.Active = Color3.fromRGB(210, 60, 115)
-	end
-)
-settingsTab:AddWideButton("Hide Menu (Toggle Key to reopen)", function()
-	mainFrame.Visible = false
+closeBtn.MouseButton1Click:Connect(function()
+	setVisible(false)
 end)
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then return end
 	if input.KeyCode == THEME.ToggleKey then
-		mainFrame.Visible = not mainFrame.Visible
+		toggleVisible()
 	end
 end)
--- ==========================================
--- 4. API ДЛЯ ВНЕШНИХ ФУНКЦИЙ (extra_features.lua)
--- ==========================================
-local TabsByName = {
-	esp = espTab,
-	combat = combatTab,
-	misc = miscTab,
-	moment = momentTab,
-	binds = bindsTab,
-	settings = settingsTab,
-}
 
+-- Публичный API меню для подключения функций извне
 local MenuAPI = {
-	State = State,
 	Theme = THEME,
 	ScreenGui = screenGui,
 	MainFrame = mainFrame,
-	Tabs = TabsByName,
-	GetTab = function(_, tabName)
-		local key = string.lower(tostring(tabName or ""))
-		if TabsByName[key] then
-			return TabsByName[key]
-		end
-		local created = addTab(key)
-		TabsByName[key] = created
-		return created
+	Tabs = tabsByName,
+	AddTab = function(_, name)
+		return addTab(name)
 	end,
-	Helpers = {
-		GetHumanoid = getHumanoid,
-		GetRoot = getRoot,
-		SyncEsp = syncEsp,
-		ApplyMovement = applyMovement,
-	},
+	GetTab = function(_, name)
+		return tabsByName[tostring(name)] or addTab(name)
+	end,
+	SetVisible = function(_, state)
+		setVisible(state)
+	end,
+	ToggleVisible = function()
+		toggleVisible()
+	end,
+	SetToggleKey = function(_, keyCode)
+		if typeof(keyCode) == "EnumItem" and keyCode.EnumType == Enum.KeyCode then
+			THEME.ToggleKey = keyCode
+		end
+	end,
+	SetAccentColor = function(_, color3)
+		setAccentColor(color3)
+	end,
 }
 
 _G.MezaMenuAPI = MenuAPI
-
--- Автозагрузка дополнительного файла с функциями из репозитория
-local EXTRA_URL = "https://raw.githubusercontent.com/MEzaxcc/MenuMeza2.0.lua/refs/heads/main/extra_features.lua"
-local okHttp, extraSource = pcall(function()
-	return game:HttpGet(EXTRA_URL)
-end)
-
-if okHttp and type(extraSource) == "string" and #extraSource > 0 then
-	local fn, compileErr = loadstring(extraSource)
-	if fn then
-		local okRun, runErr = pcall(fn, MenuAPI)
-		if not okRun then
-			warn("[MezaMenu] Ошибка выполнения extra_features.lua:", runErr)
-		end
-	else
-		warn("[MezaMenu] Ошибка компиляции extra_features.lua:", compileErr)
-	end
-end
+return MenuAPI
